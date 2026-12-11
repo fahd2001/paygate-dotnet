@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PayGate .NET — Démo en ligne</title>
+<style>
+  /* Reprend le style de wwwroot/styles.css du projet */
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,sans-serif;background:#111;color:#f5f5f5}
+  .banner{background:#2a1a08;border-bottom:1px solid #f97316;color:#fcd9b6;font-size:14px;padding:10px 16px;text-align:center}
+  .banner a{color:#f97316;font-weight:bold}
+  .layout{max-width:1180px;margin:28px auto;padding:0 16px;display:grid;grid-template-columns:420px 1fr;gap:24px;align-items:start}
+  .container{padding:20px;border:1px solid #f97316;border-radius:8px;background:#000}
+  h1{text-align:center;margin:0 0 20px;color:#f97316;font-size:26px}
+  label{display:block;margin-bottom:12px;font-size:15px}
+  input{width:100%;padding:8px;margin-top:4px;font-size:15px}
+  .card-element{padding:10px;border:1px solid #444;border-radius:4px;margin-top:4px;background:#222;font-family:monospace;color:#ddd;display:flex;justify-content:space-between;gap:8px}
+  .card-element small{color:#888;font-family:Arial,sans-serif}
+  .cards{display:flex;gap:8px;margin-top:6px}
+  .cards button{flex:1;margin:0;background:#222;color:#ddd;border:1px solid #444;font-weight:normal;font-size:13px;padding:7px}
+  .cards button[aria-pressed=true]{border-color:#f97316;color:#f97316}
+  button{width:100%;padding:10px;margin-top:16px;border:none;border-radius:4px;font-weight:bold;cursor:pointer;background:#f97316;color:#000;font-size:15px}
+  button:disabled{opacity:.6;cursor:wait}
+  button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #messages{margin-top:16px;min-height:24px;font-size:.9rem;word-break:break-all}
+  .panel{border:1px solid #333;border-radius:8px;background:#0a0a0a;margin-bottom:24px}
+  .panel h2{margin:0;padding:12px 16px;font-size:15px;color:#f97316;border-bottom:1px solid #333}
+  .panel p.hint{margin:0;padding:10px 16px;color:#999;font-size:13px;border-bottom:1px solid #222}
+  #log{list-style:none;margin:0;padding:12px 16px;font-family:monospace;font-size:13px;min-height:190px;max-height:320px;overflow:auto}
+  #log li{padding:3px 0;color:#ccc}
+  #log .t{color:#666;margin-right:8px}
+  #log .ok{color:#4ade80}#log .err{color:#f87171}#log .api{color:#93c5fd}#log .hook{color:#fbbf24}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #222;white-space:nowrap}
+  th{color:#999;font-weight:normal}
+  td.st{font-weight:bold}.created{color:#fbbf24}.succeeded{color:#4ade80}
+  .tablewrap{overflow-x:auto}
+  .empty td{color:#666;text-align:center}
+  .layout>div{min-width:0}
+  #log li{overflow-wrap:anywhere}
+  @media (max-width:900px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="banner">Démo en ligne : le serveur ASP.NET Core et Stripe sont simulés dans votre navigateur. Aucune donnée n'est envoyée. <a href="https://github.com/fahd2001/paygate-dotnet">Voir le code source</a></div>
+
+<div class="layout">
+  <div class="container">
+    <h1>Paiement Stripe</h1>
+    <form id="payment-form" novalidate>
+      <label for="amount">Montant (CAD)<input id="amount" type="number" min="0.01" step="0.01" value="10" required></label>
+      <label for="email">Email<input id="email" type="email" placeholder="test@example.com" value="test@example.com"></label>
+      <label>Carte bancaire (carte de test Stripe)
+        <div class="card-element" id="card"><span id="card-number">4242 4242 4242 4242</span><small>12/34 · 123</small></div>
+        <div class="cards" role="group" aria-label="Choisir la carte de test">
+          <button type="button" data-card="ok" aria-pressed="true">Carte acceptée</button>
+          <button type="button" data-card="declined" aria-pressed="false">Carte refusée</button>
+        </div>
+      </label>
+      <button type="submit" id="pay">Payer</button>
+      <div id="messages" role="status"></div>
+    </form>
+  </div>
+
+  <div>
+    <div class="panel">
+      <h2>Journal du serveur</h2>
+      <p class="hint">Ce que fait l'API à chaque paiement : contrôleur → PaymentProcessor → StripeService, puis le webhook.</p>
+      <ul id="log" aria-live="polite"><li><span class="t">--:--:--</span>En attente d'un paiement…</li></ul>
+    </div>
+    <div class="panel">
+      <h2>Table Transactions (SQLite)</h2>
+      <p class="hint">Historique gardé par le serveur, indépendamment de Stripe.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Id</th><th>TransactionId</th><th>Amount</th><th>Status</th><th>CreatedAt</th><th>CompletedAt</th><th>LastWebhookEvent</th></tr></thead>
+          <tbody id="rows"><tr class="empty"><td colspan="7">Aucune transaction</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var form=document.getElementById('payment-form'), msg=document.getElementById('messages');
+  var log=document.getElementById('log'), rows=document.getElementById('rows'), pay=document.getElementById('pay');
+  var cardMode='ok', nextId=1, txns=[];
+  var wait=function(ms){return new Promise(function(r){setTimeout(r,ms)})};
+  var now=function(){return new Date().toLocaleTimeString('fr-FR')};
+  var iso=function(){return new Date().toISOString().replace('T',' ').slice(0,19)};
+  var rand=function(n){var c='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',s='';for(var i=0;i<n;i++)s+=c[Math.floor(Math.random()*c.length)];return s};
+
+  document.querySelectorAll('[data-card]').forEach(function(b){
+    b.addEventListener('click',function(){
+      cardMode=b.dataset.card;
+      document.querySelectorAll('[data-card]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b))});
+      document.getElementById('card-number').textContent=cardMode==='ok'?'4242 4242 4242 4242':'4000 0000 0000 0002';
+    });
+  });
+
+  function write(text,cls){
+    if(log.dataset.started!=='1'){log.innerHTML='';log.dataset.started='1'}
+    var li=document.createElement('li');li.innerHTML='<span class="t">'+now()+'</span>';
+    var s=document.createElement('span');if(cls)s.className=cls;s.textContent=text;li.appendChild(s);log.appendChild(li);log.scrollTop=log.scrollHeight;
+  }
+  function render(){
+    if(!txns.length)return;
+    rows.innerHTML='';
+    txns.slice().reverse().forEach(function(t){
+      var tr=document.createElement('tr');
+      [t.id,t.pi,t.amount.toFixed(2)+' '+t.currency,t.status,t.created,t.completed||'—',t.event||'—'].forEach(function(v,i){
+        var td=document.createElement('td');td.textContent=v;if(i===3){td.className='st '+t.status}tr.appendChild(td)});
+      rows.appendChild(tr);
+    });
+  }
+
+  form.addEventListener('submit',async function(e){
+    e.preventDefault();
+    var amount=parseFloat(document.getElementById('amount').value), email=document.getElementById('email').value.trim();
+    // Mêmes règles que CreditCardPaymentRequest ([Range(0.01, 1000000)], [EmailAddress])
+    if(isNaN(amount)||amount<0.01||amount>1000000){msg.textContent='Erreur backend : le montant doit être entre 0,01 et 1 000 000.';write('POST /api/payments/process?gateway=Stripe → 400 Bad Request (ModelState invalide)','err');return}
+    if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg.textContent='Erreur backend : adresse email invalide.';write('POST /api/payments/process?gateway=Stripe → 400 Bad Request (Email invalide)','err');return}
+
+    pay.disabled=true; msg.textContent='Création du paiement...';
+    write('POST /api/payments/process?gateway=Stripe  { amount: '+amount.toFixed(2)+', currency: "cad" }','api');
+    await wait(500);
+    write('PaymentsController : requête paiement reçue : '+amount.toFixed(2)+' cad');
+    await wait(400);
+    var pi='pi_3Demo'+rand(16);
+    write('PaymentProcessor → IPaymentGateway (StripeService).ProcessAsync()');
+    await wait(500);
+    write('Stripe : PaymentIntent '+pi+' créé','ok');
+    var t={id:nextId++,pi:pi,amount:amount,currency:'cad',status:'created',created:iso()};
+    txns.push(t);render();
+    write('TransactionService.CreateAsync() → INSERT Transactions (status = created)');
+    await wait(400);
+    write('← 200 OK  { success: true, transactionId, clientSecret }','api');
+    msg.textContent='Confirmation du paiement avec Stripe...';
+    await wait(800);
+
+    if(cardMode==='declined'){
+      msg.textContent='Erreur Stripe : Votre carte a été refusée.';
+      write('Stripe.js confirmCardPayment → card_declined','err');
+      write('Aucun webhook payment_intent.succeeded : la transaction reste à « created »');
+      pay.disabled=false;return;
+    }
+    write('Stripe.js confirmCardPayment → succeeded','ok');
+    msg.textContent='✅ Paiement réussi ! ID: '+pi;
+    await wait(700);
+    write('POST /api/webhook/stripe  (payment_intent.succeeded)','hook');
+    await wait(400);
+    write('EventUtility.ConstructEvent : signature Stripe-Signature vérifiée ✓','ok');
+    await wait(400);
+    t.status='succeeded';t.completed=iso();t.event='payment_intent.succeeded';render();
+    write('TransactionService.MarkSucceededAsync() → UPDATE Transactions (status = succeeded)','ok');
+    pay.disabled=false;
+  });
+})();
+</script>
+</body>
+</html>
