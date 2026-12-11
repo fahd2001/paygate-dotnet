@@ -1,0 +1,15 @@
+# Visual Studio / .NET
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Base locale
+*.db
+*.db-shm
+*.db-wal
+
+# Secrets
+secrets.json
+.env
