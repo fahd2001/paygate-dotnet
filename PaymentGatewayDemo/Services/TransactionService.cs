@@ -1,0 +1,66 @@
+﻿using System;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using PaymentGatewayDemo.Data;
+using PaymentGatewayDemo.Models;
+
+namespace PaymentGatewayDemo.Services
+{
+    public class TransactionService
+    {
+        private readonly AppDbContext _dbContext;
+
+        public TransactionService(AppDbContext dbContext)
+        {
+            _dbContext = dbContext;
+        }
+
+        public async Task<Transaction> CreateAsync(
+            string transactionId,
+            decimal amount,
+            string currency,
+            string status)
+        {
+            var tx = new Transaction
+            {
+                TransactionId = transactionId,
+                Amount = amount,
+                Currency = currency,
+                Status = status,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _dbContext.Transactions.Add(tx);
+            await _dbContext.SaveChangesAsync();
+            return tx;
+        }
+
+        public async Task MarkSucceededAsync(
+            string transactionId,
+            string webhookEvent,
+            string? rawPayload = null)
+        {
+            var tx = await _dbContext.Transactions
+                .FirstOrDefaultAsync(t => t.TransactionId == transactionId);
+
+            if (tx == null)
+            {
+                // Si pas trouvé, on le crée quand même (utile en cas de bug)
+                tx = new Transaction
+                {
+                    TransactionId = transactionId,
+                    Status = "succeeded",
+                    CreatedAt = DateTime.UtcNow
+                };
+                _dbContext.Transactions.Add(tx);
+            }
+
+            tx.Status = "succeeded";
+            tx.CompletedAt = DateTime.UtcNow;
+            tx.LastWebhookEvent = webhookEvent;
+            tx.RawPayload = rawPayload;
+
+            await _dbContext.SaveChangesAsync();
+        }
+    }
+}
