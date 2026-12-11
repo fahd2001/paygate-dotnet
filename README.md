@@ -9,6 +9,8 @@ API ASP.NET Core 8 qui encaisse des paiements par carte via Stripe et confirme c
 
 > Projet d'équipe (Fahd Mammou, Hicham El Mallouki, Leonel Wamba Nkam) — cours de programmation orientée objet, automne 2025.
 
+**[▶ Essayer la démo en ligne](https://fahd2001.github.io/paygate-dotnet/)** · serveur, Stripe et webhook simulés dans le navigateur (`demo/index.html`)
+
 ## Le problème
 
 Le navigateur ne suffit pas pour savoir qu'un paiement a réussi : l'onglet peut être fermé, le réseau peut couper. Ce projet confirme les paiements côté serveur et garde un historique indépendant de Stripe.
