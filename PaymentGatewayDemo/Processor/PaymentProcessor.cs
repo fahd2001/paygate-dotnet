@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -26,13 +26,14 @@ namespace PaymentGatewayDemo.Processor
             CreditCardPaymentRequest request,
             string gatewayName = "Stripe")
         {
-            // 1. Validation basique
-            if (request.Amount <= 0)
+            // 1. Validation : montant positif et plafonné, devise prise en charge
+            var error = PaymentRules.Validate(request.Amount, request.Currency);
+            if (error != null)
             {
                 return new PaymentResult
                 {
                     Success = false,
-                    Message = "Montant invalide"
+                    Message = error
                 };
             }
 
@@ -62,11 +63,12 @@ namespace PaymentGatewayDemo.Processor
             }
             catch (StripeException ex)
             {
+                // Le détail reste dans les journaux : il peut contenir des informations sur le compte Stripe.
                 _logger.LogError(ex, "Erreur Stripe");
                 return new PaymentResult
                 {
                     Success = false,
-                    Message = $"Erreur Stripe : {ex.Message}"
+                    Message = "Le paiement a été refusé par la passerelle."
                 };
             }
             catch (Exception ex)

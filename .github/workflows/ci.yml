@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Restauration des paquets
+        run: dotnet restore PaymentGatewayDemo.sln
+      - name: Build
+        run: dotnet build PaymentGatewayDemo.sln --no-restore --configuration Release
+      - name: Tests (xUnit)
+        run: dotnet test PaymentGatewayDemo.sln --no-build --configuration Release --verbosity normal

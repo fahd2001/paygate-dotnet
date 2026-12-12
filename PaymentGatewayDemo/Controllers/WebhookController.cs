@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using PaymentGatewayDemo.Models;
 using PaymentGatewayDemo.Services;
@@ -45,19 +45,15 @@ namespace PaymentGatewayDemo.Controllers
                 return BadRequest();
             }
 
-            // ✅ EVENT STRIPE
-            if (stripeEvent.Type == "payment_intent.succeeded")
+            // Événements Stripe traités : paiement réussi ou échoué
+            var intent = stripeEvent.Data.Object as PaymentIntent;
+            if (intent != null && stripeEvent.Type == "payment_intent.succeeded")
             {
-                var intent = stripeEvent.Data.Object as PaymentIntent;
-
-                if (intent != null)
-                {
-                    await _transactionService.MarkSucceededAsync(
-                        intent.Id,
-                        stripeEvent.Type,
-                        json
-                    );
-                }
+                await _transactionService.MarkSucceededAsync(intent.Id, stripeEvent.Type, json);
+            }
+            else if (intent != null && stripeEvent.Type == "payment_intent.payment_failed")
+            {
+                await _transactionService.MarkFailedAsync(intent.Id, stripeEvent.Type, json);
             }
 
             return Ok();

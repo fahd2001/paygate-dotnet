@@ -2,6 +2,7 @@
 
 API ASP.NET Core 8 qui encaisse des paiements par carte via Stripe et confirme chaque transaction côté serveur grâce à un webhook signé.
 
+[![CI](https://github.com/fahd2001/paygate-dotnet/actions/workflows/ci.yml/badge.svg)](https://github.com/fahd2001/paygate-dotnet/actions/workflows/ci.yml)
 ![.NET](https://img.shields.io/badge/.NET-8-512BD4?logo=dotnet&logoColor=white)
 ![C#](https://img.shields.io/badge/C%23-12-239120?logo=csharp&logoColor=white)
 ![Stripe](https://img.shields.io/badge/Stripe-PaymentIntents-635BFF?logo=stripe&logoColor=white)
@@ -56,8 +57,29 @@ stripe listen --forward-to https://localhost:7281/api/webhook/stripe
 
 Carte de test : `4242 4242 4242 4242`. Swagger est disponible sur `/swagger` en développement.
 
+## Fiabilité et tests
+
+Après le cours, j'ai repris le projet pour le rendre plus robuste :
+
+- **Montants arrondis au cent** : la conversion en cents arrondit au lieu de tronquer (`PaymentRules.ToMinorUnits`).
+- **Validation centralisée** (`PaymentRules.Validate`) : montant positif et plafonné, devises prises en charge (CAD, USD,
+  EUR). Une demande invalide n'atteint jamais Stripe.
+- **Webhooks idempotents** : Stripe peut envoyer le même événement plusieurs fois ; le second envoi ne modifie rien.
+  Les paiements échoués (`payment_intent.payment_failed`) sont enregistrés, et un paiement réussi ne repasse jamais en
+  échec si les événements arrivent dans le désordre.
+- **Aucune fuite d'information** : les messages d'erreur de Stripe restent dans les journaux du serveur.
+- **Tests xUnit** (`PaymentGatewayDemo.Tests`) : règles de montant et de devise, choix de la passerelle avec une fausse
+  passerelle, et service de transactions sur une vraie base SQLite en mémoire.
+- **Intégration continue** (GitHub Actions) : build et tests à chaque `push`.
+
+```bash
+dotnet test
+```
+
+Ces améliorations ont été faites avec l'assistance de l'IA (Claude, d'Anthropic).
+
 ## Pistes d'amélioration
 
-- Idempotence des paiements et déduplication des webhooks
+- Clé d'idempotence côté client pour éviter un double paiement en cas de double clic
 - Second fournisseur (PayPal) derrière `IPaymentGateway`
-- Tests xUnit, Docker et déploiement cloud (projet PayCore, en cours)
+- Image Docker et déploiement infonuagique

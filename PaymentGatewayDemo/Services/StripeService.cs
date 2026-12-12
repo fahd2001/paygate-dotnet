@@ -1,8 +1,9 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PaymentGatewayDemo.Contracts;
 using PaymentGatewayDemo.Models;
+using PaymentGatewayDemo.Processor;
 using Stripe;
 
 namespace PaymentGatewayDemo.Services
@@ -34,7 +35,7 @@ namespace PaymentGatewayDemo.Services
         {
             var options = new PaymentIntentCreateOptions
             {
-                Amount = (long)(amount * 100), // Stripe travaille en cents
+                Amount = PaymentRules.ToMinorUnits(amount), // Stripe travaille en cents, arrondis
                 Currency = currency.ToLower(),
                 Description = description,
                 AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions
@@ -71,7 +72,7 @@ namespace PaymentGatewayDemo.Services
                 return new PaymentResult
                 {
                     Success = false,
-                    Message = $"Erreur Stripe : {ex.Message}",
+                    Message = "Le paiement a été refusé par la passerelle.",
                     Amount = amount,
                     Currency = currency
                 };

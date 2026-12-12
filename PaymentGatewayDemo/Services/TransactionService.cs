@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using PaymentGatewayDemo.Data;
@@ -54,8 +54,35 @@ namespace PaymentGatewayDemo.Services
                 };
                 _dbContext.Transactions.Add(tx);
             }
+            else if (tx.Status == "succeeded")
+            {
+                // Stripe peut renvoyer le même événement plusieurs fois : on ne modifie rien la deuxième fois.
+                return;
+            }
 
             tx.Status = "succeeded";
+            tx.CompletedAt = DateTime.UtcNow;
+            tx.LastWebhookEvent = webhookEvent;
+            tx.RawPayload = rawPayload;
+
+            await _dbContext.SaveChangesAsync();
+        }
+
+        public async Task MarkFailedAsync(
+            string transactionId,
+            string webhookEvent,
+            string? rawPayload = null)
+        {
+            var tx = await _dbContext.Transactions
+                .FirstOrDefaultAsync(t => t.TransactionId == transactionId);
+
+            // Un paiement déjà réussi ne repasse jamais en échec (événements reçus dans le désordre).
+            if (tx == null || tx.Status == "succeeded")
+            {
+                return;
+            }
+
+            tx.Status = "failed";
             tx.CompletedAt = DateTime.UtcNow;
             tx.LastWebhookEvent = webhookEvent;
             tx.RawPayload = rawPayload;
