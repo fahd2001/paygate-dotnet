@@ -1,4 +1,4 @@
-# PayGate .NET — Passerelle de paiement avec webhooks Stripe
+# PayGate .NET : Passerelle de paiement avec webhooks Stripe
 
 API ASP.NET Core 8 qui encaisse des paiements par carte via Stripe et confirme chaque transaction côté serveur grâce à un webhook signé.
 
@@ -8,9 +8,9 @@ API ASP.NET Core 8 qui encaisse des paiements par carte via Stripe et confirme c
 ![Stripe](https://img.shields.io/badge/Stripe-PaymentIntents-635BFF?logo=stripe&logoColor=white)
 ![SQLite](https://img.shields.io/badge/EF%20Core-SQLite-003B57?logo=sqlite&logoColor=white)
 
-> Projet d'équipe (Fahd Mammou, Hicham El Mallouki, Leonel Wamba Nkam) — cours de programmation orientée objet, automne 2025.
+> Projet d'équipe (Fahd Mammou, Hicham El Mallouki, Leonel Wamba Nkam), cours de programmation orientée objet, automne 2025.
 
-**[▶ Essayer la démo en ligne](https://fahd2001.github.io/paygate-dotnet/)** · serveur, Stripe et webhook simulés dans le navigateur (`demo/index.html`) : carte acceptée ou refusée, double clic, webhook rejoué
+**[Essayer la démo en ligne](https://fahd2001.github.io/paygate-dotnet/)** · serveur, Stripe et webhook simulés dans le navigateur (`demo/index.html`) : carte acceptée ou refusée, double clic, webhook rejoué
 
 ## Le problème
 
