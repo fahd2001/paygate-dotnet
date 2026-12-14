@@ -84,7 +84,6 @@ Après le cours, j'ai repris le projet pour le rendre plus robuste :
 dotnet test
 ```
 
-Ces améliorations ont été faites avec l'assistance de l'IA (Claude, d'Anthropic).
 
 ## Pistes d'amélioration
 
