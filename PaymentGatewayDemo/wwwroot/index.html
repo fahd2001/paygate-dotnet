@@ -1,36 +1,34 @@
-﻿<!DOCTYPE html>
-<html lang="fr">
+<!DOCTYPE html>
+<html lang="fr-CA">
 <head>
     <meta charset="utf-8" />
-    <title>Paiement Stripe</title>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PayGate .NET – Paiement</title>
     <link rel="stylesheet" href="styles.css" />
     <script src="https://js.stripe.com/v3/"></script>
 </head>
 <body>
-
     <div class="container">
         <h1>Paiement Stripe</h1>
 
-        <form id="payment-form">
+        <form id="payment-form" novalidate>
+            <label for="amount">Montant</label>
+            <div class="row">
+                <input id="amount" type="number" min="0.01" max="1000000" step="0.01" value="10" required />
+                <select id="currency" aria-label="Devise"><option value="cad">CAD</option></select>
+            </div>
 
-            <label for="amount">Montant (CAD)</label>
-            <input id="amount" type="number" min="1" step="0.01" value="10" required />
+            <label for="email">Email (facultatif, pour le reçu)</label>
+            <input id="email" type="email" placeholder="test@example.com" autocomplete="email" />
 
-            <label for="email">Email</label>
-            <input id="email" type="email" placeholder="test@example.com" required />
-
-            <label>Carte bancaire</label>
+            <label for="card-element">Carte bancaire</label>
             <div id="card-element"></div>
 
-            <button type="submit">Payer</button>
-
-            <div id="messages"></div>
+            <button type="submit" id="pay" disabled>Chargement…</button>
+            <div id="messages" role="status" aria-live="polite"></div>
         </form>
     </div>
 
     <script src="payment.js"></script>
-
 </body>
 </html>
-

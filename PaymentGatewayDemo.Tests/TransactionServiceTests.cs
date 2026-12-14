@@ -72,6 +72,14 @@ namespace PaymentGatewayDemo.Tests
         }
 
         [Fact]
+        public async Task ExistsAsync_detecte_une_transaction_deja_enregistree()
+        {
+            Assert.False(await _service.ExistsAsync("pi_6"));
+            await _service.CreateAsync("pi_6", 10m, "cad", "created");
+            Assert.True(await _service.ExistsAsync("pi_6"));
+        }
+
+        [Fact]
         public async Task L_identifiant_de_transaction_est_unique()
         {
             await _service.CreateAsync("pi_5", 10m, "cad", "created");

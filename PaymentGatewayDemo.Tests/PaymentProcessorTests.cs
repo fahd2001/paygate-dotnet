@@ -18,10 +18,12 @@ namespace PaymentGatewayDemo.Tests
         private readonly Exception? _failWith;
         public string GatewayName { get; }
         public int Calls { get; private set; }
+        public string? LastIdempotencyKey { get; private set; }
 
-        public Task<PaymentResult> ProcessAsync(decimal amount, string currency, string description)
+        public Task<PaymentResult> ProcessAsync(decimal amount, string currency, string description, string? idempotencyKey = null)
         {
             Calls++;
+            LastIdempotencyKey = idempotencyKey;
             if (_failWith != null) throw _failWith;
             return Task.FromResult(new PaymentResult
             {
@@ -53,6 +55,16 @@ namespace PaymentGatewayDemo.Tests
             Assert.Equal("PayPal_tx", result.TransactionId);
             Assert.Equal(0, stripe.Calls);
             Assert.Equal(1, paypal.Calls);
+        }
+
+        [Fact]
+        public async Task Transmet_la_cle_d_idempotence_a_la_passerelle()
+        {
+            var stripe = new FakeGateway("Stripe");
+
+            await Processor(stripe).ProcessPaymentAsync(Request(), "Stripe", "tentative-123e4567");
+
+            Assert.Equal("tentative-123e4567", stripe.LastIdempotencyKey);
         }
 
         [Fact]

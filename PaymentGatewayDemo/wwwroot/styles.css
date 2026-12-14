@@ -55,3 +55,14 @@ button {
     min-height: 24px;
     font-size: 0.9rem;
 }
+
+* { box-sizing: border-box; }
+label { margin: 12px 0 4px; }
+input, select { font-size: 15px; }
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; margin-top: 0; }
+.row select { width: 90px; padding: 8px; }
+button:disabled { opacity: 0.6; cursor: wait; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#messages.error { color: #f87171; }
+#messages.success { color: #4ade80; }

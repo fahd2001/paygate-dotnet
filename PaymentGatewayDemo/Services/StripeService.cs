@@ -31,7 +31,8 @@ namespace PaymentGatewayDemo.Services
         public async Task<PaymentResult> ProcessAsync(
             decimal amount,
             string currency,
-            string description)
+            string description,
+            string? idempotencyKey = null)
         {
             var options = new PaymentIntentCreateOptions
             {
@@ -48,7 +49,25 @@ namespace PaymentGatewayDemo.Services
 
             try
             {
-                var intent = await service.CreateAsync(options);
+                // Avec la même clé d'idempotence, Stripe renvoie le PaymentIntent déjà créé au lieu d'en créer un second.
+                var requestOptions = string.IsNullOrWhiteSpace(idempotencyKey)
+                    ? null
+                    : new RequestOptions { IdempotencyKey = idempotencyKey };
+                var intent = await service.CreateAsync(options, requestOptions);
+
+                // Un rejeu renvoie le même PaymentIntent : on ne l'enregistre qu'une fois.
+                if (await _transactionService.ExistsAsync(intent.Id))
+                {
+                    return new PaymentResult
+                    {
+                        Success = true,
+                        Message = "PaymentIntent déjà créé pour cette tentative",
+                        TransactionId = intent.Id,
+                        ClientSecret = intent.ClientSecret,
+                        Amount = amount,
+                        Currency = currency
+                    };
+                }
 
                 await _transactionService.CreateAsync(
                     intent.Id,

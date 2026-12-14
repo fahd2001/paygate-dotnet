@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr-CA">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -39,6 +39,10 @@
   .empty td{color:#666;text-align:center}
   .layout>div{min-width:0}
   #log li{overflow-wrap:anywhere}
+  .row{display:flex;gap:8px}.row input{flex:1}.row select{width:86px;margin-top:4px;padding:8px;font-size:15px}
+  button.secondary{background:#222;color:#f97316;border:1px solid #f97316;margin-top:8px}
+  .failed{color:#f87171}
+  #messages.error{color:#f87171}#messages.success{color:#4ade80}
   @media (max-width:900px){.layout{grid-template-columns:1fr}}
 </style>
 </head>
@@ -49,7 +53,9 @@
   <div class="container">
     <h1>Paiement Stripe</h1>
     <form id="payment-form" novalidate>
-      <label for="amount">Montant (CAD)<input id="amount" type="number" min="0.01" step="0.01" value="10" required></label>
+      <label for="amount">Montant
+        <span class="row"><input id="amount" type="number" min="0.01" step="0.01" value="10" required>
+        <select id="currency" aria-label="Devise"><option value="cad">CAD</option><option value="eur">EUR</option><option value="usd">USD</option></select></span></label>
       <label for="email">Email<input id="email" type="email" placeholder="test@example.com" value="test@example.com"></label>
       <label>Carte bancaire (carte de test Stripe)
         <div class="card-element" id="card"><span id="card-number">4242 4242 4242 4242</span><small>12/34 · 123</small></div>
@@ -59,6 +65,7 @@
         </div>
       </label>
       <button type="submit" id="pay">Payer</button>
+      <button type="button" id="replay" class="secondary" disabled>Rejouer le dernier webhook</button>
       <div id="messages" role="status"></div>
     </form>
   </div>
@@ -110,53 +117,98 @@
     rows.innerHTML='';
     txns.slice().reverse().forEach(function(t){
       var tr=document.createElement('tr');
-      [t.id,t.pi,t.amount.toFixed(2)+' '+t.currency,t.status,t.created,t.completed||'—',t.event||'—'].forEach(function(v,i){
+      [t.id,t.pi,t.amount.toFixed(2)+' '+t.currency.toUpperCase(),t.status,t.created,t.completed||'—',t.event||'—'].forEach(function(v,i){
         var td=document.createElement('td');td.textContent=v;if(i===3){td.className='st '+t.status}tr.appendChild(td)});
       rows.appendChild(tr);
     });
   }
 
+  var replay=document.getElementById('replay'), lastHook=null, busy=false;
+  function setMsg(t,k){msg.textContent=t;msg.className=k||''}
+  // Mêmes règles que PaymentRules.cs : montant plafonné, devises acceptées, arrondi au cent.
+  function toCents(a){return Math.round(a*100)}
+  var newKey=function(){return (crypto.randomUUID?crypto.randomUUID():rand(32))}, attemptKey=newKey();
+
+  function markSucceeded(t,ev){ // TransactionService.MarkSucceededAsync
+    if(t.status==='succeeded'){write('Transaction déjà « succeeded » : événement ignoré (idempotence)','ok');return}
+    t.status='succeeded';t.completed=iso();t.event=ev;render();
+    write('TransactionService.MarkSucceededAsync() → UPDATE Transactions (status = succeeded)','ok');
+  }
+  function markFailed(t,ev){ // TransactionService.MarkFailedAsync
+    if(t.status==='succeeded'){write('Paiement déjà réussi : il ne repasse jamais en échec','ok');return}
+    if(t.status==='failed'){write('Transaction déjà « failed » : événement ignoré (idempotence)','ok');return}
+    t.status='failed';t.completed=iso();t.event=ev;render();
+    write('TransactionService.MarkFailedAsync() → UPDATE Transactions (status = failed)','err');
+  }
+  async function webhook(t,ev){
+    write('POST /api/webhook/stripe  ('+ev+')','hook');
+    await wait(400);
+    write('EventUtility.ConstructEvent : signature Stripe-Signature vérifiée ✓','ok');
+    await wait(300);
+    if(ev==='payment_intent.succeeded')markSucceeded(t,ev);else markFailed(t,ev);
+    lastHook={t:t,ev:ev};replay.disabled=false;
+  }
+
   form.addEventListener('submit',async function(e){
     e.preventDefault();
+    if(busy)return; // double clic : ignoré, comme le bouton désactivé du vrai frontend
     var amount=parseFloat(document.getElementById('amount').value), email=document.getElementById('email').value.trim();
-    // Mêmes règles que CreditCardPaymentRequest ([Range(0.01, 1000000)], [EmailAddress])
-    if(isNaN(amount)||amount<0.01||amount>1000000){msg.textContent='Erreur backend : le montant doit être entre 0,01 et 1 000 000.';write('POST /api/payments/process?gateway=Stripe → 400 Bad Request (ModelState invalide)','err');return}
-    if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg.textContent='Erreur backend : adresse email invalide.';write('POST /api/payments/process?gateway=Stripe → 400 Bad Request (Email invalide)','err');return}
+    var currency=document.getElementById('currency').value;
+    if(isNaN(amount)||amount<=0){setMsg('Montant invalide','error');write('POST /api/payments/process → 400 Bad Request (Montant invalide)','err');return}
+    if(amount>1000000){setMsg('Montant trop élevé','error');write('POST /api/payments/process → 400 Bad Request (Montant trop élevé)','err');return}
+    if(email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){setMsg('Adresse email invalide.','error');write('POST /api/payments/process → 400 Bad Request (Email invalide)','err');return}
 
-    pay.disabled=true; msg.textContent='Création du paiement...';
-    write('POST /api/payments/process?gateway=Stripe  { amount: '+amount.toFixed(2)+', currency: "cad" }','api');
+    busy=true;pay.disabled=true;pay.textContent='Paiement en cours…';setMsg('Création du paiement...');
+    var cents=toCents(amount);
+    write('POST /api/payments/process?gateway=Stripe  Idempotency-Key: '+attemptKey.slice(0,8)+'…  { amount: '+amount+', currency: "'+currency+'" }','api');
     await wait(500);
-    write('PaymentsController : requête paiement reçue : '+amount.toFixed(2)+' cad');
+    write('PaymentRules.Validate() ✓ · ToMinorUnits('+amount+') = '+cents+' cents');
     await wait(400);
-    var pi='pi_3Demo'+rand(16);
-    write('PaymentProcessor → IPaymentGateway (StripeService).ProcessAsync()');
-    await wait(500);
-    write('Stripe : PaymentIntent '+pi+' créé','ok');
-    var t={id:nextId++,pi:pi,amount:amount,currency:'cad',status:'created',created:iso()};
-    txns.push(t);render();
-    write('TransactionService.CreateAsync() → INSERT Transactions (status = created)');
+    var existing=txns.find(function(x){return x.key===attemptKey});
+    var t;
+    if(existing){
+      t=existing;
+      write('Stripe : même clé d\'idempotence → PaymentIntent '+t.pi+' renvoyé, aucun nouveau paiement','ok');
+      write('TransactionService.ExistsAsync() = true → pas de second INSERT');
+    }else{
+      var pi='pi_3Demo'+rand(16);
+      write('PaymentProcessor → IPaymentGateway (StripeService).ProcessAsync()');
+      await wait(500);
+      write('Stripe : PaymentIntent '+pi+' créé ('+cents+' '+currency+')','ok');
+      t={id:nextId++,pi:pi,key:attemptKey,amount:cents/100,currency:currency,status:'created',created:iso()};
+      txns.push(t);render();
+      write('TransactionService.CreateAsync() → INSERT Transactions (status = created)');
+    }
     await wait(400);
     write('← 200 OK  { success: true, transactionId, clientSecret }','api');
-    msg.textContent='Confirmation du paiement avec Stripe...';
+    setMsg('Confirmation du paiement avec Stripe...');
     await wait(800);
 
     if(cardMode==='declined'){
-      msg.textContent='Erreur Stripe : Votre carte a été refusée.';
+      setMsg('Paiement refusé : Votre carte a été refusée.','error');
       write('Stripe.js confirmCardPayment → card_declined','err');
-      write('Aucun webhook payment_intent.succeeded : la transaction reste à « created »');
-      pay.disabled=false;return;
+      await wait(600);
+      await webhook(t,'payment_intent.payment_failed');
+    }else{
+      write('Stripe.js confirmCardPayment → succeeded','ok');
+      setMsg('Paiement réussi. Référence : '+t.pi,'success');
+      attemptKey=newKey(); // nouveau paiement = nouvelle clé
+      await wait(700);
+      await webhook(t,'payment_intent.succeeded');
     }
-    write('Stripe.js confirmCardPayment → succeeded','ok');
-    msg.textContent='✅ Paiement réussi ! ID: '+pi;
-    await wait(700);
-    write('POST /api/webhook/stripe  (payment_intent.succeeded)','hook');
-    await wait(400);
-    write('EventUtility.ConstructEvent : signature Stripe-Signature vérifiée ✓','ok');
-    await wait(400);
-    t.status='succeeded';t.completed=iso();t.event='payment_intent.succeeded';render();
-    write('TransactionService.MarkSucceededAsync() → UPDATE Transactions (status = succeeded)','ok');
-    pay.disabled=false;
+    busy=false;pay.disabled=false;pay.textContent='Payer';
   });
+
+  replay.addEventListener('click',async function(){
+    if(!lastHook||busy)return;
+    busy=true;replay.disabled=true;
+    write('— Stripe renvoie le même événement (cela arrive en production) —');
+    await webhook(lastHook.t,lastHook.ev);
+    busy=false;
+  });
+
+  // Changer le montant ou la devise = nouvelle tentative, donc nouvelle clé (Stripe refuserait une clé réutilisée).
+  ['amount','currency'].forEach(function(id){document.getElementById(id).addEventListener('change',function(){attemptKey=newKey()})});
 })();
 </script>
 </body>

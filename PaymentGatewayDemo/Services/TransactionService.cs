@@ -15,6 +15,9 @@ namespace PaymentGatewayDemo.Services
             _dbContext = dbContext;
         }
 
+        public Task<bool> ExistsAsync(string transactionId) =>
+            _dbContext.Transactions.AnyAsync(t => t.TransactionId == transactionId);
+
         public async Task<Transaction> CreateAsync(
             string transactionId,
             decimal amount,

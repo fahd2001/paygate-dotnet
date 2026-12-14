@@ -10,7 +10,7 @@ API ASP.NET Core 8 qui encaisse des paiements par carte via Stripe et confirme c
 
 > Projet d'équipe (Fahd Mammou, Hicham El Mallouki, Leonel Wamba Nkam) — cours de programmation orientée objet, automne 2025.
 
-**[▶ Essayer la démo en ligne](https://fahd2001.github.io/paygate-dotnet/)** · serveur, Stripe et webhook simulés dans le navigateur (`demo/index.html`)
+**[▶ Essayer la démo en ligne](https://fahd2001.github.io/paygate-dotnet/)** · serveur, Stripe et webhook simulés dans le navigateur (`demo/index.html`) : carte acceptée ou refusée, double clic, webhook rejoué
 
 ## Le problème
 
@@ -68,8 +68,16 @@ Après le cours, j'ai repris le projet pour le rendre plus robuste :
   Les paiements échoués (`payment_intent.payment_failed`) sont enregistrés, et un paiement réussi ne repasse jamais en
   échec si les événements arrivent dans le désordre.
 - **Aucune fuite d'information** : les messages d'erreur de Stripe restent dans les journaux du serveur.
-- **Tests xUnit** (`PaymentGatewayDemo.Tests`) : règles de montant et de devise, choix de la passerelle avec une fausse
-  passerelle, et service de transactions sur une vraie base SQLite en mémoire.
+- **Pas de double paiement** : le bouton « Payer » restait actif pendant le paiement, donc un double clic créait deux
+  paiements. Il est maintenant bloqué, et chaque tentative porte une **clé d'idempotence** (en-tête
+  `Idempotency-Key`) transmise à Stripe : la même tentative ne crée jamais deux PaymentIntent.
+- **Clé publique servie par l'API** (`GET /api/config`) au lieu d'être écrite en dur (et affichée dans la console)
+  dans `payment.js`, avec la liste des devises acceptées.
+- **Frontend plus robuste** : messages lisibles pour les erreurs de validation d'ASP.NET, réponse non JSON gérée,
+  choix de la devise.
+- **22 tests xUnit** (`PaymentGatewayDemo.Tests`) : règles de montant et de devise, choix de la passerelle et
+  transmission de la clé d'idempotence avec une fausse passerelle, et service de transactions sur une vraie base
+  SQLite en mémoire.
 - **Intégration continue** (GitHub Actions) : build et tests à chaque `push`.
 
 ```bash
@@ -80,6 +88,5 @@ Ces améliorations ont été faites avec l'assistance de l'IA (Claude, d'Anthrop
 
 ## Pistes d'amélioration
 
-- Clé d'idempotence côté client pour éviter un double paiement en cas de double clic
 - Second fournisseur (PayPal) derrière `IPaymentGateway`
 - Image Docker et déploiement infonuagique

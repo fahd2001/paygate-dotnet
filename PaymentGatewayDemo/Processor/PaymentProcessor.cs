@@ -24,7 +24,8 @@ namespace PaymentGatewayDemo.Processor
 
         public async Task<PaymentResult> ProcessPaymentAsync(
             CreditCardPaymentRequest request,
-            string gatewayName = "Stripe")
+            string gatewayName = "Stripe",
+            string? idempotencyKey = null)
         {
             // 1. Validation : montant positif et plafonné, devise prise en charge
             var error = PaymentRules.Validate(request.Amount, request.Currency);
@@ -59,7 +60,8 @@ namespace PaymentGatewayDemo.Processor
                 return await gateway.ProcessAsync(
                     request.Amount,
                     request.Currency,
-                    request.Description);
+                    request.Description,
+                    idempotencyKey);
             }
             catch (StripeException ex)
             {
